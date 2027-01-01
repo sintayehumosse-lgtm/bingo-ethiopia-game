@@ -1,0 +1,347 @@
+
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BINGO ETHIOPIA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:15px;background:#101827;color:white;font-family:Arial,sans-serif;text-align:center}
+.card{max-width:480px;margin:20px auto;background:#1e293b;padding:18px;border-radius:15px}
+h1{color:#facc15}
+input,button{width:100%;padding:13px;margin:7px 0;border:0;border-radius:8px;font-size:17px}
+button{background:#facc15;color:#111827;font-weight:bold}
+#game{display:none}
+#board{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:15px}
+.cell{background:#e2e8f0;color:#111827;padding:13px 2px;border-radius:6px;font-size:18px;font-weight:bold;min-height:48px}
+.head{background:#facc15}
+.marked{background:#22c55e;color:white}
+#latest{font-size:27px;color:#facc15;margin:15px}
+#status{font-size:20px;color:#4ade80;margin:15px}
+.small{font-size:13px;color:#cbd5e1}
+</style>
+</head>
+<body>
+
+<div class="card" id="home">
+<h1>🎱 BINGO ETHIOPIA</h1>
+<p>Welcome to Bingo Ethiopia</p>
+<input id="name" placeholder="የተጫዋች ስም">
+<button onclick="createRoom()">CREATE ROOM</button>
+<hr>
+<input id="code" placeholder="የRoom ኮድ አስገባ">
+<button onclick="joinRoom()">JOIN ROOM</button>
+<p id="message"></p>
+</div>
+
+<div class="card" id="game">
+<h1>🎱 BINGO ETHIOPIA</h1>
+<p>Room: <b id="room"></b></p>
+<p>Player: <b id="player"></b></p>
+<div id="latest">Waiting...</div>
+
+<button onclick="testVoice()">🔊 የድምፅ ሙከራ</button>
+<button onclick="stopVoice()">🔇 ድምፅ አቁም</button>
+<button onclick="resumeVoice()">▶️ ድምፅ ጀምር</button>
+
+<div id="voiceStatus" class="small">የአማርኛ ድምፅ ዝግጁ ነው</div>
+<div id="board"></div>
+<div id="status">Game started!</div>
+<p class="small">Numbers are called automatically every 3 seconds.</p>
+<button onclick="exitGame()">EXIT GAME</button>
+</div>
+
+<script>
+let interval=null;
+let called=[];
+let roomCode="";
+let playerName="";
+let finished=false;
+let voiceEnabled=true;
+let voices=[];
+
+const ones=["","አንድ","ሁለት","ሶስት","አራት","አምስት","ስድስት","ሰባት","ስምንት","ዘጠኝ"];
+
+const teens={
+10:"አስር",11:"አስራ አንድ",
+12:"አስራ ሁለት",13:"አስራ ሶስት",
+14:"አስራ አራት",15:"አስራ አምስት",
+16:"አስራ ስድስት",17:"አስራ ሰባት",
+18:"አስራ ስምንት",19:"አስራ ዘጠኝ"
+};
+
+const tens={
+2:"ሃያ",3:"ሰላሳ",4:"አርባ",
+5:"ሃምሳ",6:"ስልሳ",7:"ሰባ"
+};
+
+const letters={B:"ቢ",I:"አይ",N:"ኤን",G:"ጂ",O:"ኦ"};
+
+function amharicNumber(n){
+ if(n<10)return ones[n];
+ if(n<20)return teens[n];
+ let t=Math.floor(n/10);
+ let r=n%10;
+ return (tens[t]||"")+ (r?" "+ones[r]:"");
+}
+
+function loadVoices(){
+ if(!("speechSynthesis" in window))return;
+ voices=speechSynthesis.getVoices();
+}
+
+if("speechSynthesis" in window){
+ loadVoices();
+ speechSynthesis.onvoiceschanged=loadVoices;
+}
+
+function chooseVoice(){
+ loadVoices();
+
+ // በመጀመሪያ የአማርኛ ድምፅ ፈልግ
+ let amharic=voices.filter(v=>
+  v.lang.toLowerCase().startsWith("am")
+ );
+
+ // ካለ ወንድ ድምፅ የሚጠቁም ስም ምረጥ
+ let male=amharic.find(v=>
+  /male|man|david|male/i.test(v.name)
+ );
+
+ return male || amharic[0] || null;
+}
+
+function speakBingo(letter,number){
+ if(!voiceEnabled)return;
+
+ if(!("speechSynthesis" in window)){
+  document.getElementById("voiceStatus").innerText=
+  "ስልኩ የድምፅ ስርዓትን አይደግፍም";
+  return;
+ }
+
+ speechSynthesis.cancel();
+
+ let message=letters[letter]+" "+amharicNumber(number);
+ let speech=new SpeechSynthesisUtterance(message);
+
+ speech.lang="am-ET";
+ speech.rate=0.85;
+ speech.pitch=0.85;
+ speech.volume=1;
+
+ let voice=chooseVoice();
+ if(voice)speech.voice=voice;
+
+ speech.onstart=()=>{
+  document.getElementById("voiceStatus").innerText=
+  "ድምፅ እየተናገረ ነው";
+ };
+
+ speech.onerror=()=>{
+  document.getElementById("voiceStatus").innerText=
+  "ድምፅ አልሰራም፤ TTS አረጋግጥ";
+ };
+
+ speechSynthesis.speak(speech);
+}
+
+function testVoice(){
+ voiceEnabled=true;
+ speakBingo("B",12);
+}
+
+function stopVoice(){
+ voiceEnabled=false;
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+ }
+ document.getElementById("voiceStatus").innerText=
+ "ድምፅ ተቋርጧል";
+}
+
+function resumeVoice(){
+ voiceEnabled=true;
+ document.getElementById("voiceStatus").innerText=
+ "ድምፅ ተመልሷል";
+}
+
+function createRoom(){
+ playerName=document.getElementById("name").value.trim();
+
+ if(!playerName){
+  document.getElementById("message").innerText=
+  "እባክህ ስምህን አስገባ";
+  return;
+ }
+
+ roomCode=Math.floor(100000+Math.random()*900000).toString();
+ startGame();
+}
+
+function joinRoom(){
+ playerName=document.getElementById("name").value.trim();
+ let code=document.getElementById("code").value.trim();
+
+ if(!playerName||!code){
+  document.getElementById("message").innerText=
+  "ስምና Room ኮድ አስገባ";
+  return;
+ }
+
+ roomCode=code;
+ startGame();
+}
+
+function makeCard(){
+ let ranges=[[1,15],[16,30],[31,45],[46,60],[61,75]];
+ let card=[];
+
+ for(let c=0;c<5;c++){
+  let nums=[];
+  while(nums.length<5){
+   let n=Math.floor(Math.random()*15)+ranges[c][0];
+   if(!nums.includes(n))nums.push(n);
+  }
+  card.push(nums);
+ }
+
+ return card;
+}
+
+function startGame(){
+ finished=false;
+ called=[];
+ voiceEnabled=true;
+
+ document.getElementById("home").style.display="none";
+ document.getElementById("game").style.display="block";
+ document.getElementById("room").innerText=roomCode;
+ document.getElementById("player").innerText=playerName;
+ document.getElementById("latest").innerText="Waiting...";
+ document.getElementById("status").innerText="Game started!";
+
+ createBoard();
+ clearInterval(interval);
+ stopSpeechOnly();
+
+ interval=setInterval(drawNumber,3000);
+}
+
+function stopSpeechOnly(){
+ if("speechSynthesis" in window){
+  speechSynthesis.cancel();
+ }
+}
+
+function createBoard(){
+ let board=document.getElementById("board");
+ board.innerHTML="";
+
+ ["B","I","N","G","O"].forEach(letter=>{
+  let cell=document.createElement("div");
+  cell.className="cell head";
+  cell.innerText=letter;
+  board.appendChild(cell);
+ });
+
+ let card=makeCard();
+
+ for(let r=0;r<5;r++){
+  for(let c=0;c<5;c++){
+   let cell=document.createElement("div");
+   cell.className="cell";
+
+   if(r===2&&c===2){
+    cell.innerText="FREE";
+    cell.classList.add("marked");
+   }else{
+    cell.innerText=card[c][r];
+   }
+
+   cell.dataset.number=cell.innerText;
+   board.appendChild(cell);
+  }
+ }
+}
+
+function drawNumber(){
+ if(finished)return;
+
+ if(called.length>=75){
+  clearInterval(interval);
+  document.getElementById("status").innerText=
+  "ጨዋታው ተጠናቋል። አሸናፊ የለም!";
+  return;
+ }
+
+ let n;
+ do{
+  n=Math.floor(Math.random()*75)+1;
+ }while(called.includes(n));
+
+ called.push(n);
+
+ let letter=
+  n<=15?"B":
+  n<=30?"I":
+  n<=45?"N":
+  n<=60?"G":"O";
+
+ document.getElementById("latest").innerText=
+ letters[letter]+" - "+amharicNumber(n);
+
+ speakBingo(letter,n);
+
+ document.querySelectorAll("#board .cell").forEach(cell=>{
+  if(Number(cell.dataset.number)===n){
+   cell.classList.add("marked");
+  }
+ });
+
+ checkBingo();
+}
+
+function checkBingo(){
+ if(finished)return;
+
+ let cells=[...document.querySelectorAll("#board .cell")].slice(5);
+ let win=false;
+
+ for(let r=0;r<5;r++){
+  if([0,1,2,3,4].every(c=>
+   cells[r*5+c].classList.contains("marked")
+  ))win=true;
+ }
+
+ for(let c=0;c<5;c++){
+  if([0,1,2,3,4].every(r=>
+   cells[r*5+c].classList.contains("marked")
+  ))win=true;
+ }
+
+ if(win){
+  finished=true;
+  clearInterval(interval);
+  stopSpeechOnly();
+
+  document.getElementById("status").innerText=
+  "🏆 እንኳን ደስ አለህ! አሸናፊ ሆነሃል!";
+
+  document.querySelectorAll("#board .cell").forEach(cell=>{
+   cell.style.pointerEvents="none";
+  });
+ }
+}
+
+function exitGame(){
+ clearInterval(interval);
+ stopSpeechOnly();
+
+ document.getElementById("game").style.display="none";
+ document.getElementById("home").style.display="block";
+}
+</script>
+</body>
+</html>
